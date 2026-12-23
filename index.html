@@ -81,6 +81,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:10px}
 <label>Categoría<select id="category"></select></label>
 <div class="row"><label>Fecha de compra<input id="date" type="date"></label><label>Precio (€)<input id="price" inputmode="decimal"></label></div>
 <label>Lugar de compra<input id="shop"></label>
+<label class="chk"><input type="checkbox" id="nosync" style="width:auto"> 🔒 Solo en este móvil (no subir a Dropbox)</label>
 <div id="war"><label>Duración de la garantía<select id="years"><option value="3" selected>3 años (nuevo)</option><option value="1">1 año (segunda mano)</option><option value="99">Ilimitada</option><option value="c">Otra duración…</option></select></label>
 <div class="row" id="custom" hidden><label>Cantidad<input id="cnum" type="number" min="1" inputmode="numeric"></label><label>Unidad<select id="cunit"><option value="1">años</option><option value="12">meses</option></select></label></div>
 <label>Fin de garantía<input id="end" type="date"></label></div>
@@ -141,7 +142,7 @@ function render(){
  }
  $("list").replaceChildren(...l.map(i=>{
   const a=el("article"),img=el("img"),d=el("div"),n=left(i);a.className="t";a.tabIndex=0;img.src=i.url;img.alt="";
-  d.append(el("b",i.name),el("small",[ex&&i.category,i.shop,i.date&&day(i.date).toLocaleDateString("es-ES")].filter(Boolean).join(", ")),el("br"),el("b",i.price?eur(num(i.price)):""));
+  d.append(el("b",i.name),...(i.nosync?[el("small","🔒 Solo en este móvil")]:[]),el("small",[ex&&i.category,i.shop,i.date&&day(i.date).toLocaleDateString("es-ES")].filter(Boolean).join(", ")),el("br"),el("b",i.price?eur(num(i.price)):""));
   if(!ex){const st=el("small",n<0?(i.end?"Garantía expirada":"Sin garantía"):n>36500?"Garantía ilimitada":"Quedan "+span(n));if(n>=0&&n<90)st.style.color="var(--warn)";d.append(el("br"),st);
    if(n>=0&&n<=36500){const p=el("progress");p.max=Math.max(1,(day(i.end)-day(i.date||i.end))/864e5);p.value=n;d.append(p)}}
   a.append(img,d);a.onclick=()=>edit(i);a.onkeydown=e=>e.key==="Enter"&&edit(i);return a}));
@@ -166,7 +167,7 @@ function edit(i){
  ["name","date","price","shop","end"].forEach(k=>$(k).value=i[k]||"");
  $("folder").replaceChildren(...allF().map(f=>new Option(f.name,f.id)));$("folder").value=fold(i.folder||(i.id?"g":cur)).id;
  setForm();$("category").value=cats($("folder").value).includes(i.category)?i.category:"Otros";
- $("cnum").value="";setY(i.years??3);$("full").src=i.url;document.querySelectorAll(".duda").forEach(e=>e.classList.remove("duda"));pdf=i.pdf||"";thumb=i.url;pages=i.pages||1;info();$("save").disabled=false;view("form");
+ $("nosync").checked=!!i.nosync;$("cnum").value="";setY(i.years??3);$("full").src=i.url;document.querySelectorAll(".duda").forEach(e=>e.classList.remove("duda"));pdf=i.pdf||"";thumb=i.url;pages=i.pages||1;info();$("save").disabled=false;view("form");
 }
 const recalc=()=>$("end").value=addYears($("date").value,getY());
 $("date").onchange=$("cnum").oninput=$("cunit").onchange=recalc;
@@ -321,6 +322,7 @@ $("save").onclick=async()=>{
   const r={id,u:Date.now(),url:thumb,pdf,pages,years:getY(),category:$("category").value};
   ["name","date","price","shop","end","folder"].forEach(k=>r[k]=$(k).value.trim());
   if(fold(r.folder).type==="e"){r.end="";r.years=0}cur=r.folder;
+  r.nosync=$("nosync").checked;
   await tx("put",{...await tx("get",id),...r});await load();if(token)sync();msg("Guardado.");view("home");fill();tab(!!r.end&&left(r)<0);
  }catch(e){msg("No se pudo guardar. Inténtalo otra vez.")}
  $("save").disabled=false;
@@ -371,7 +373,7 @@ async function remove(path){const r=await dbx("api","delete_v2",{path});if(!r.ok
 const clean=v=>String(v||"").replace(/[\\\/:*?"<>|]/g,"-").replace(/[. ]+$/,"").trim().slice(0,80)||"sin nombre";
 function paths(list){
  const used=new Set(),out=new Map();
- for(const i of list.filter(i=>!i.deleted&&i.kind!=="folder"&&i.pdf).sort((a,b)=>a.id.localeCompare(b.id))){
+ for(const i of list.filter(i=>!i.deleted&&!i.nosync&&i.kind!=="folder"&&i.pdf).sort((a,b)=>a.id.localeCompare(b.id))){
   const date=i.date?i.date.replaceAll("-","."):"sin fecha";
   const base=`/${clean(fold(i.folder).name)}/`+clean(`${date} - ${i.name}`);
   let p=base+".pdf";for(let n=2;used.has(p.toLowerCase());n++)p=`${base} (${n}).pdf`;
@@ -396,10 +398,10 @@ async function sync(){
   }
   await load();
   const all=await tx("getAll"),want=paths(all);
-  const changed=all.filter(i=>i.kind!=="folder"&&(i.deleted?i.path:want.has(i.id)&&(i.path!==want.get(i.id)||i.sent!==i.u)));
+  const changed=all.filter(i=>i.kind!=="folder"&&((i.deleted||i.nosync)?i.path:want.has(i.id)&&(i.path!==want.get(i.id)||i.sent!==i.u)));
   for(const i of changed)if(i.path&&i.path!==want.get(i.id)){await remove(i.path);await patch(i.id,{path:""})}
-  for(const i of changed)if(!i.deleted){await up(want.get(i.id),bytes(i.pdf));await patch(i.id,{path:want.get(i.id),sent:i.u})}
-  await up("/datos.json",JSON.stringify((await tx("getAll")).map(({pdf,...x})=>x)));
+  for(const i of changed)if(!i.deleted&&!i.nosync){await up(want.get(i.id),bytes(i.pdf));await patch(i.id,{path:want.get(i.id),sent:i.u})}
+  await up("/datos.json",JSON.stringify((await tx("getAll")).filter(x=>!x.nosync).map(({pdf,...x})=>x)));
   await load();cloud("ok");if($("msg").textContent.startsWith("No se pudo sincronizar"))msg("");
  }catch(e){cloud("err");msg("No se pudo sincronizar. Comprueba la conexión y toca el icono de arriba.")}
  busy=false;
