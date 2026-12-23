@@ -74,7 +74,8 @@ input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}
 <label>Categoría<select id="category"></select></label>
 <div class="row"><label>Fecha de compra<input id="date" type="date"></label><label>Precio (€)<input id="price" inputmode="decimal"></label></div>
 <label>Lugar de compra<input id="shop"></label>
-<div id="war"><label>Duración de la garantía<select id="years"><option value="3">3 años (nuevo)</option><option value="2">2 años</option><option value="1">1 año (segunda mano)</option><option value="5">5 años</option><option value="0">Sin garantía</option></select></label>
+<div id="war"><label>Duración de la garantía<select id="years"><option value="3" selected>3 años (nuevo)</option><option value="1">1 año (segunda mano)</option><option value="99">Ilimitada</option><option value="c">Otra duración…</option></select></label>
+<div class="row" id="custom" hidden><label>Cantidad<input id="cnum" type="number" min="1" inputmode="numeric"></label><label>Unidad<select id="cunit"><option value="1">años</option><option value="12">meses</option></select></label></div>
 <label>Fin de garantía<input id="end" type="date"></label></div>
 <div class="row"><button class="back">Cancelar</button><button id="save" class="p">Guardar</button></div>
 <button id="del" style="color:var(--bad)">Eliminar artículo</button>
@@ -97,9 +98,14 @@ const msg=t=>$("msg").textContent=t;
 const view=v=>{["home","cropv","form"].forEach(i=>$(i).hidden=i!==v);scrollTo(0,0)};
 const iso=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
 const day=s=>new Date(s+"T00:00:00");
-function addYears(s,n){if(!s||!n)return"";const d=day(s),m=d.getMonth();d.setFullYear(d.getFullYear()+n);if(d.getMonth()!==m)d.setDate(0);return iso(d)}
+function addYears(s,n){if(!s||!n)return"";if(n>=99)return"9999-12-31";const d=day(s),day0=d.getDate();d.setMonth(d.getMonth()+Math.round(n*12));if(d.getDate()!==day0)d.setDate(0);return iso(d)}
+const getY=()=>$("years").value==="c"?(+$("cnum").value||0)/+$("cunit").value:+$("years").value;
+function setY(y){
+ const std=[...$("years").options].some(o=>o.value===String(y));$("years").value=std?String(y):"c";$("custom").hidden=std;
+ if(!std){const m=Math.round(y*12);$("cunit").value=m%12?"12":"1";$("cnum").value=m%12?m:m/12}
+}
 const left=i=>i.end?Math.round((day(i.end)-day(iso(new Date())))/864e5):-1;
-const span=n=>n>730?`${Math.floor(n/365)} años y ${Math.floor(n%365/30)} meses`:n>60?`${Math.floor(n/30)} meses`:`${n} días`;
+const span=n=>{if(n>36500)return"ilimitada";if(n<=60)return n+" días";const m=Math.round(n/30.44),y=Math.floor(m/12),r=m%12;return[y&&y+(y>1?" años":" año"),r&&r+(r>1?" meses":" mes")].filter(Boolean).join(" y ")};
 function el(t,x){const e=document.createElement(t);if(x)e.textContent=x;return e}
 const EXP=["Comida","Transporte","Alojamiento","Vehículo de alquiler","Combustible","Peaje y aparcamiento","Otros"];
 let folders=[],cur=localStorage.getItem("cur")||"g";
@@ -129,8 +135,8 @@ function render(){
  $("list").replaceChildren(...l.map(i=>{
   const a=el("article"),img=el("img"),d=el("div"),n=left(i);a.className="t";a.tabIndex=0;img.src=i.url;img.alt="";
   d.append(el("b",i.name),el("small",[ex&&i.category,i.shop,i.date&&day(i.date).toLocaleDateString("es-ES")].filter(Boolean).join(", ")),el("br"),el("b",i.price?eur(num(i.price)):""));
-  if(!ex){const st=el("small",n<0?(i.end?"Garantía expirada":"Sin garantía"):"Quedan "+span(n));if(n>=0&&n<90)st.style.color="var(--warn)";d.append(el("br"),st);
-   if(n>=0){const p=el("progress");p.max=Math.max(1,(day(i.end)-day(i.date||i.end))/864e5);p.value=n;d.append(p)}}
+  if(!ex){const st=el("small",n<0?(i.end?"Garantía expirada":"Sin garantía"):n>36500?"Garantía ilimitada":"Quedan "+span(n));if(n>=0&&n<90)st.style.color="var(--warn)";d.append(el("br"),st);
+   if(n>=0&&n<=36500){const p=el("progress");p.max=Math.max(1,(day(i.end)-day(i.date||i.end))/864e5);p.value=n;d.append(p)}}
   a.append(img,d);a.onclick=()=>edit(i);a.onkeydown=e=>e.key==="Enter"&&edit(i);return a}));
  if(!l.length)$("list").append(el("p",mine.length?"No hay tickets con este filtro.":"Carpeta vacía. Haz una foto para guardar el primer ticket."));
 }
@@ -154,10 +160,11 @@ function edit(i){
  ["name","date","price","shop","end"].forEach(k=>$(k).value=i[k]||"");
  $("folder").replaceChildren(...allF().map(f=>new Option(f.name,f.id)));$("folder").value=fold(i.folder||(i.id?"g":cur)).id;
  setForm();$("category").value=cats($("folder").value).includes(i.category)?i.category:"Otros";
- $("years").value=i.years??3;$("full").src=i.url;document.querySelectorAll(".duda").forEach(e=>e.classList.remove("duda"));pdf=i.pdf||"";thumb=i.url;pages=i.pages||1;info();$("save").disabled=false;view("form");
+ $("cnum").value="";setY(i.years??3);$("full").src=i.url;document.querySelectorAll(".duda").forEach(e=>e.classList.remove("duda"));pdf=i.pdf||"";thumb=i.url;pages=i.pages||1;info();$("save").disabled=false;view("form");
 }
-const recalc=()=>$("end").value=addYears($("date").value,+$("years").value);
-$("date").onchange=$("years").onchange=recalc;
+const recalc=()=>$("end").value=addYears($("date").value,getY());
+$("date").onchange=$("cnum").oninput=$("cunit").onchange=recalc;
+$("years").onchange=()=>{$("custom").hidden=$("years").value!=="c";recalc()};
 
 document.querySelectorAll(".file input").forEach(f=>f.onchange=async()=>{
  const file=f.files[0];f.value="";if(!file)return;
@@ -303,7 +310,7 @@ $("save").onclick=async()=>{
  $("save").disabled=true;
  try{
   const id=editing.id||"t"+Date.now();
-  const r={id,u:Date.now(),url:thumb,pdf,pages,years:+$("years").value,category:$("category").value};
+  const r={id,u:Date.now(),url:thumb,pdf,pages,years:getY(),category:$("category").value};
   ["name","date","price","shop","end","folder"].forEach(k=>r[k]=$(k).value.trim());
   if(fold(r.folder).type==="e"){r.end="";r.years=0}cur=r.folder;
   await tx("put",{...await tx("get",id),...r});await load();if(token)sync();msg("Guardado.");view("home");fill();tab(!!r.end&&left(r)<0);
