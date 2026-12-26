@@ -471,6 +471,7 @@ async function sync(){
   const changed=all.filter(i=>i.kind!=="folder"&&((i.deleted||i.nosync)?i.path:want.has(i.id)&&(i.path!==want.get(i.id)||i.sent!==i.u)));
   for(const i of changed)if(i.path&&i.path!==want.get(i.id)){await remove(i.path);await patch(i.id,{path:""})}
   for(const i of changed)if(!i.deleted&&!i.nosync){await up(want.get(i.id),bytes(i.pdf));await patch(i.id,{path:want.get(i.id),sent:i.u})}
+  {const r2=await pget("/datos.json");if(r2.ok){for(const x of await r2.json()){const mine=await tx("get",x.id);if(mine&&(mine.u||0)>=(x.u||0))continue;const rec={...x};if(!x.deleted&&x.kind!=="folder"&&x.path&&!(mine&&mine.pdf))rec.pdf=await toData(await must(await pget(x.path)).arrayBuffer());await tx("put",rec)}await load()}}
   await up("/datos.json",JSON.stringify((await tx("getAll")).filter(x=>!x.nosync).map(({pdf,...x})=>x)));
   await load();cloud("ok");if($("msg").textContent.startsWith("No se pudo sincronizar"))msg("");
  }catch(e){cloud("err");msg("No se pudo sincronizar. Comprueba la conexión y toca el icono de arriba.")}
