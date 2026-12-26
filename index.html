@@ -155,7 +155,7 @@ function render(){
  $("list").replaceChildren(...l.map(i=>{
   const a=el("article"),img=el("img"),d=el("div"),n=left(i);a.className="t";a.tabIndex=0;img.src=i.url;img.alt="";
   d.append(el("b",i.name),...(i.nosync?[el("small","🔒 Solo en este móvil")]:[]),el("small",[ex&&i.category,i.shop,i.date&&day(i.date).toLocaleDateString("es-ES")].filter(Boolean).join(", ")),el("br"),el("b",i.price?eur(num(i.price)):""));
-  if(!ex){const dd=i.date?Math.max(0,Math.round((Date.now()-day(i.date))/864e5)):0,ago=i.date?span(dd):"";if(ago)d.append(el("br"),el("small","Comprado hace "+ago));const st=el("small",n<0?(i.end?"Garantía expirada":"Sin garantía"):n>36500?"Garantía ilimitada":"Quedan "+span(n));if(n>=0&&n<90)st.style.color="var(--warn)";d.append(el("br"),st);
+  if(!ex){const dd=i.date?Math.max(0,Math.round((Date.now()-day(i.date))/864e5)):0,ago=i.date?span(dd):"";if(ago)d.append(el("br"),el("small","Comprado hace "+ago));const st=el("small",n<0?(i.end?"Garantía expirada":"Sin garantía"):n>36500?"Garantía ilimitada":"Quedan "+span(n)+" de garantía");if(n>=0&&n<90)st.style.color="var(--warn)";d.append(el("br"),st);
    if(n>=0&&n<=36500){const p=el("progress");p.max=Math.max(1,(day(i.end)-day(i.date||i.end))/864e5);p.value=n;d.append(p)}}
   a.append(img,d);a.onclick=()=>edit(i);a.onkeydown=e=>e.key==="Enter"&&edit(i);return a}));
  if(!l.length)$("list").append(el("p",mine.length?"No hay tickets con este filtro.":"Carpeta vacía. Haz una foto para guardar el primer ticket."));
